@@ -2,10 +2,13 @@ import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/commo
 import { PrismaService } from '../database/prisma.service';
 import { CreateTurmaDto } from './dto/create-turma.dto';
 import { UpdateTurmaDto } from './dto/update-turma.dto';
+import { TransferenciaAlunoService } from 'src/database/transferencia-aluno.service';
 
 @Injectable()
 export class TurmaService {
-    constructor(private prisma: PrismaService) {}
+    constructor(
+        private prisma: PrismaService,
+        private transferenciaService: TransferenciaAlunoService,) { }
 
     async create(data: CreateTurmaDto) {
         const professorExists = await this.prisma.professor.findUnique({
@@ -121,22 +124,17 @@ export class TurmaService {
     async matricularAluno(idTurma: number, idAluno: number) {
         await this.getById(idTurma);
 
-        const alunoExists = await this.prisma.aluno.findUnique({
-            where: { idUsuario: idAluno },
-            include: { usuario: true }
-        });
+        const { alunoAtualizado, historicoTransferencia, arquivosOrfaosParaRemover } =
+            await this.prisma.$transaction(async (tx) => {
+                return this.transferenciaService.transferirComSnapshot(tx, idAluno, idTurma);
+            });
 
-        if (!alunoExists) {
-            throw new NotFoundException('Aluno não encontrado. Verifique se o ID informado realmente pertence a um aluno.');
-        }
-
-        await this.prisma.aluno.update({
-            where: { idUsuario: idAluno },
-            data: { idTurma: idTurma }
-        });
+        await this.transferenciaService.limparArquivosOrfaosDaNuvem(arquivosOrfaosParaRemover);
 
         return {
-            message: `Aluno(a) ${alunoExists.usuario.nome} matriculado(a) com sucesso na turma ${idTurma}!`,
+            message: `Aluno(a) matriculado(a) com sucesso na turma ${idTurma}!`,
+            aluno: alunoAtualizado,
+            historicoTransferencia,
         };
     }
 }

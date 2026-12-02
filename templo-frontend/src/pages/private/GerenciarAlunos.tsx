@@ -1,8 +1,9 @@
 import { UseGerenciarAlunos } from "../../hooks/UseGerenciarAlunos";
 import { ConfirmModal } from "../../components/ConfirmModal";
 import { formatarData } from "../../utils/formatters";
-import { Users, UserPlus, Search, Edit, Trash2, Power, Info, AlertCircle, Check } from "lucide-react";
+import { Users, UserPlus, Search, Edit, Trash2, Power, Info, AlertCircle, Check, FileDown } from "lucide-react";
 import { padraoTelefone } from "../../utils/telefone";
+import { gerarPdfHistoricoTransferencia } from "../../utils/gerarPdfHistorico";
 import { Fragment } from "react";
 
 export function GerenciarAlunos() {
@@ -52,7 +53,9 @@ export function GerenciarAlunos() {
     executarMatricula,
     executarEditarAluno,
     executarAlternarStatusAtivo,
-    executarDeletarAluno
+    executarDeletarAluno,
+    ultimoHistoricoPdf,
+    vaiTransferirDeTurma
   } = UseGerenciarAlunos();
 
   if (loading) {
@@ -87,9 +90,23 @@ export function GerenciarAlunos() {
           <AlertCircle className="w-4 h-4 shrink-0" /> {erro}
         </div>
       )}
-      {sucesso && (
-        <div className="p-4 bg-green-50 dark:bg-green-950/40 text-green-700 dark:text-green-300 rounded-xl border border-green-150 dark:border-green-900 flex items-center gap-2 font-semibold">
-          <Check className="w-4 h-4 shrink-0" /> {sucesso}
+      {sucesso && !isAddModalOpen && !isEditModalOpen && (
+        <div className="p-4 bg-green-50 dark:bg-green-950/40 text-green-700 dark:text-green-300 rounded-xl border border-green-150 dark:border-green-900 flex flex-wrap items-center justify-between gap-3 font-semibold">
+          <div className="flex items-center gap-2">
+            <Check className="w-4 h-4 shrink-0" />
+            <span>{sucesso}</span>
+          </div>
+
+          {ultimoHistoricoPdf && (
+            <button
+              type="button"
+              onClick={() => gerarPdfHistoricoTransferencia(ultimoHistoricoPdf)}
+              className="bg-green-700 hover:bg-green-800 dark:bg-green-600 dark:hover:bg-green-700 text-white text-xs font-bold px-3 py-2 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer shadow-xs"
+            >
+              <FileDown className="w-4 h-4" />
+              Baixar PDF do Histórico Novamente
+            </button>
+          )}
         </div>
       )}
 
@@ -437,9 +454,14 @@ export function GerenciarAlunos() {
         isOpen={isConfirmEditOpen}
         onClose={() => setIsConfirmEditOpen(false)}
         onConfirm={executarEditarAluno}
-        title="Salvar Alterações"
-        description={`Deseja confirmar as alterações de cadastro realizadas no aluno ${alunoSelecionado?.nome}?`}
-        type="info"
+        title={vaiTransferirDeTurma ? "Confirmar Transferência de Turma" : "Salvar Alterações"}
+        description={
+          vaiTransferirDeTurma
+            ? `Atenção: O aluno ${alunoSelecionado?.nome} será transferido de turma. As notas, frequências da turma anterior e materiais exclusivos serão ZERADAS e um PDF do histórico será gerado automaticamente.`
+            : `Deseja confirmar as alterações de cadastro realizadas no aluno ${alunoSelecionado?.nome}?`
+        }
+        type={vaiTransferirDeTurma ? "warning" : "info"}
+        confirmText={vaiTransferirDeTurma ? "Transferir e Gerar PDF" : "Confirmar"}
         isLoading={salvando}
       />
 

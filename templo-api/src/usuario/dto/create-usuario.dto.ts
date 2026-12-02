@@ -1,4 +1,4 @@
-import { Type } from "class-transformer";
+import { Transform, Type } from "class-transformer";
 import { IsBoolean, IsDateString, IsEmail, IsEnum, IsInt, IsOptional, IsString, Length, ValidateIf } from "class-validator";
 
 export type Papel = 'ALUNO' | 'GESTOR' | 'PROFESSOR';
@@ -37,7 +37,12 @@ export class CreateUsuarioDto {
     idGestor?: number;
 
     @IsOptional()
+    @Transform(({ value }) => {
+        if (value === undefined || value === null || value === '') {
+            return value === '' ? null : value;
+        }
+        return Number(value);
+    })
     @IsInt({ message: 'O ID da turma deve ser um número inteiro.' })
-    @Type(() => Number)
-    idTurma?: number;
+    idTurma?: number | null;
 }

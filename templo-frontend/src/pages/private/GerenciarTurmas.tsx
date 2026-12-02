@@ -1,6 +1,7 @@
 import { UseGerenciarTurmas, type TurmaCompleta } from "../../hooks/UseGerenciarTurmas";
 import { ConfirmModal } from "../../components/ConfirmModal";
-import { BookOpen, Plus, Search, Edit, Trash2, Users, UserPlus, Info, AlertCircle, Check, GraduationCap } from "lucide-react";
+import { BookOpen, Plus, Search, Edit, Trash2, Users, UserPlus, Info, AlertCircle, Check, GraduationCap, FileDown } from "lucide-react";
+import { gerarPdfHistoricoTransferencia } from "../../utils/gerarPdfHistorico";
 import { Fragment } from "react";
 
 export function GerenciarTurmas() {
@@ -46,7 +47,9 @@ export function GerenciarTurmas() {
     executarCriarTurma,
     executarEditarTurma,
     executarMatricularAluno,
-    executarDeletarTurma
+    executarDeletarTurma,
+    ultimoHistoricoPdf,
+    isTransferenciaDeOutraTurma
   } = UseGerenciarTurmas();
 
   if (loading) {
@@ -59,14 +62,14 @@ export function GerenciarTurmas() {
 
   return (
     <div className="p-6 max-w-5xl mx-auto space-y-6 animate-fade-in-up relative text-slate-800 dark:text-slate-100">
-      
+
       {/* Cabeçalho */}
       <div className="flex items-center justify-between border-b border-gray-200 dark:border-slate-800 pb-4">
         <div className="flex items-center gap-2">
           <BookOpen className="w-6 h-6 text-sys-blue" />
           <h2 className="text-2xl font-bold text-gray-800 dark:text-slate-100">Gerenciar Turmas</h2>
         </div>
-        
+
         <button
           onClick={abrirModalCriar}
           className="bg-sys-blue hover:bg-sys-blue-hover text-white text-sm font-bold px-4 py-2.5 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer shadow-sm shadow-blue-100 dark:shadow-none"
@@ -81,9 +84,23 @@ export function GerenciarTurmas() {
           <AlertCircle className="w-4 h-4 shrink-0" /> {erro}
         </div>
       )}
-      {sucesso && (
-        <div className="p-4 bg-green-50 dark:bg-green-950/40 text-green-700 dark:text-green-300 rounded-xl border border-green-150 dark:border-green-900 flex items-center gap-2 font-semibold">
-          <Check className="w-4 h-4 shrink-0" /> {sucesso}
+      {sucesso && !isAddModalOpen && !isEditModalOpen && !isMatricularModalOpen && (
+        <div className="p-4 bg-green-50 text-green-700 rounded-xl border border-green-150 flex flex-wrap items-center justify-between gap-3 font-semibold">
+          <div className="flex items-center gap-2">
+            <Check className="w-4 h-4 shrink-0" />
+            <span>{sucesso}</span>
+          </div>
+
+          {ultimoHistoricoPdf && (
+            <button
+              type="button"
+              onClick={() => gerarPdfHistoricoTransferencia(ultimoHistoricoPdf)}
+              className="bg-green-700 hover:bg-green-800 text-white text-xs font-bold px-3 py-2 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer shadow-xs"
+            >
+              <FileDown className="w-4 h-4" />
+              Baixar PDF do Histórico Novamente
+            </button>
+          )}
         </div>
       )}
 
@@ -93,7 +110,7 @@ export function GerenciarTurmas() {
           <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
             <Search className="w-4 h-4 text-gray-400" />
           </div>
-          <input 
+          <input
             type="text"
             value={pesquisa}
             onChange={e => setPesquisa(e.target.value)}
@@ -129,7 +146,7 @@ export function GerenciarTurmas() {
 
                   return (
                     <Fragment key={turma.idTurma}>
-                      <tr 
+                      <tr
                         onClick={() => setTurmaExpandidaId(isExpanded ? null : turma.idTurma)}
                         className="hover:bg-gray-50/20 dark:hover:bg-slate-800/30 transition-colors cursor-pointer"
                       >
@@ -164,16 +181,16 @@ export function GerenciarTurmas() {
                         </td>
 
                         <td className="p-4 text-right space-x-1 whitespace-nowrap" onClick={e => e.stopPropagation()}>
-                          <button 
+                          <button
                             onClick={() => abrirModalEditar(turma)}
-                            className="text-blue-500 hover:bg-blue-50 dark:hover:bg-slate-800 p-1.5 rounded cursor-pointer transition-colors" 
+                            className="text-blue-500 hover:bg-blue-50 dark:hover:bg-slate-800 p-1.5 rounded cursor-pointer transition-colors"
                             title="Editar Turma / Professor"
                           >
                             <Edit className="w-4 h-4" />
                           </button>
-                          <button 
+                          <button
                             onClick={() => prepararDeletar(turma)}
-                            className="text-red-500 hover:bg-red-50 dark:hover:bg-slate-800 p-1.5 rounded cursor-pointer transition-colors" 
+                            className="text-red-500 hover:bg-red-50 dark:hover:bg-slate-800 p-1.5 rounded cursor-pointer transition-colors"
                             title="Excluir Turma"
                           >
                             <Trash2 className="w-4 h-4" />
@@ -245,7 +262,7 @@ export function GerenciarTurmas() {
                 <label htmlFor="nome-turma-add" className="block text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase mb-1">
                   Nome / Nível da Turma *
                 </label>
-                <input 
+                <input
                   id="nome-turma-add"
                   type="text"
                   value={nomeTurma}
@@ -260,7 +277,7 @@ export function GerenciarTurmas() {
                 <label htmlFor="prof-add" className="block text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase mb-1">
                   Professor Responsável *
                 </label>
-                <select 
+                <select
                   id="prof-add"
                   value={idProfessorSelecionado}
                   onChange={e => setIdProfessorSelecionado(e.target.value)}
@@ -303,7 +320,7 @@ export function GerenciarTurmas() {
                 <label htmlFor="nome-turma-edit" className="block text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase mb-1">
                   Nome / Nível da Turma *
                 </label>
-                <input 
+                <input
                   id="nome-turma-edit"
                   type="text"
                   value={nomeTurma}
@@ -318,7 +335,7 @@ export function GerenciarTurmas() {
                 <label htmlFor="prof-edit" className="block text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase mb-1">
                   Professor Responsável *
                 </label>
-                <select 
+                <select
                   id="prof-edit"
                   value={idProfessorSelecionado}
                   onChange={e => setIdProfessorSelecionado(e.target.value)}
@@ -360,7 +377,7 @@ export function GerenciarTurmas() {
                 <label htmlFor="aluno-select" className="block text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase mb-1">
                   Selecione o Estudante *
                 </label>
-                <select 
+                <select
                   id="aluno-select"
                   value={idAlunoSelecionado}
                   onChange={e => setIdAlunoSelecionado(e.target.value)}
@@ -369,8 +386,8 @@ export function GerenciarTurmas() {
                 >
                   <option value="">Selecione um aluno ativo...</option>
                   {alunosDisponiveis.map(a => (
-                    <option 
-                      key={a.idUsuario} 
+                    <option
+                      key={a.idUsuario}
                       value={a.idUsuario}
                       disabled={a.idTurmaAtual === turmaSelecionada?.idTurma}
                     >
@@ -390,7 +407,7 @@ export function GerenciarTurmas() {
       )}
 
       {/* Modais de Confirmação Reutilizáveis */}
-      <ConfirmModal 
+      <ConfirmModal
         isOpen={isConfirmAddOpen}
         onClose={() => setIsConfirmAddOpen(false)}
         onConfirm={executarCriarTurma}
@@ -400,7 +417,7 @@ export function GerenciarTurmas() {
         isLoading={salvando}
       />
 
-      <ConfirmModal 
+      <ConfirmModal
         isOpen={isConfirmEditOpen}
         onClose={() => setIsConfirmEditOpen(false)}
         onConfirm={executarEditarTurma}
@@ -410,17 +427,22 @@ export function GerenciarTurmas() {
         isLoading={salvando}
       />
 
-      <ConfirmModal 
+      <ConfirmModal
         isOpen={isConfirmMatricularOpen}
         onClose={() => setIsConfirmMatricularOpen(false)}
         onConfirm={executarMatricularAluno}
-        title="Confirmar Vinculação de Aluno"
-        description={`Deseja matricular o aluno ${alunoSelecionadoObj?.nome} na turma "${turmaSelecionada?.nome || `Turma ${turmaSelecionada?.idTurma}`}"?`}
-        type="info"
+        title={isTransferenciaDeOutraTurma ? "Confirmar Transferência de Turma" : "Confirmar Vinculação de Aluno"}
+        description={
+          isTransferenciaDeOutraTurma
+            ? `Atenção: O aluno ${alunoSelecionadoObj?.nome} já pertence à Turma ${alunoSelecionadoObj?.idTurmaAtual}. Ao transferi-lo para a Turma ${turmaSelecionada?.idTurma}, as notas, chamadas da sala anterior e materiais exclusivos serão ZERADAS e um PDF do histórico será gerado automaticamente.`
+            : `Deseja matricular o aluno ${alunoSelecionadoObj?.nome} na Turma ${turmaSelecionada?.idTurma}?`
+        }
+        type={isTransferenciaDeOutraTurma ? "warning" : "info"}
+        confirmText={isTransferenciaDeOutraTurma ? "Transferir e Gerar PDF" : "Confirmar"}
         isLoading={salvando}
       />
 
-      <ConfirmModal 
+      <ConfirmModal
         isOpen={isConfirmDeleteOpen}
         onClose={fecharModais}
         onConfirm={executarDeletarTurma}

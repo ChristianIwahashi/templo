@@ -3,6 +3,7 @@ import { UseAuth } from "./UseAuth";
 import { Api } from "../api/api";
 import { AxiosError } from "axios";
 import { padraoTelefone } from "../utils/telefone";
+import { gerarPdfHistoricoTransferencia, type HistoricoTransferenciaSnapshot,  } from "../utils/gerarPdfHistorico";
 
 export interface Turma {
   idTurma: number;
@@ -47,6 +48,11 @@ export function UseGerenciarAlunos() {
   const [isConfirmEditOpen, setIsConfirmEditOpen] = useState(false);
   const [isConfirmStatusOpen, setIsConfirmStatusOpen] = useState(false);
   const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false);
+  const [ultimoHistoricoPdf, setUltimoHistoricoPdf] = useState<HistoricoTransferenciaSnapshot | null>(null);
+  const turmaAnteriorId = alunoSelecionado?.aluno?.idTurma ?? null;
+  const novaTurmaNum = turmaSelecionada ? Number(turmaSelecionada) : null;
+  const vaiTransferirDeTurma =
+    turmaAnteriorId !== null && turmaAnteriorId !== novaTurmaNum;
 
   // 1. Carrega alunos e turmas em paralelo
   useEffect(() => {
@@ -147,7 +153,7 @@ export function UseGerenciarAlunos() {
     setIsConfirmStatusOpen(true);
   }
 
-  // AÇÃO: Matricular Aluno (POST /usuario)
+  //Matricular Aluno (POST /usuario)
   async function executarMatricula() {
     if (!user) return;
     setIsConfirmAddOpen(false);
@@ -181,15 +187,18 @@ export function UseGerenciarAlunos() {
     }
   }
 
-  // AÇÃO: Editar Cadastro do Aluno (PUT /usuario/:id)
+  //Editar Cadastro do Aluno (PUT /usuario/:id)
   async function executarEditarAluno() {
     if (!alunoSelecionado) return;
     setIsConfirmEditOpen(false);
     setSalvando(true);
     setErroModal('');
+    setErro('');
+    setSucesso('');
+    setUltimoHistoricoPdf(null);
 
     try {
-      await Api.put(`/usuario/${alunoSelecionado.idUsuario}`, {
+      const response = await Api.put(`/usuario/${alunoSelecionado.idUsuario}`, {
         nome,
         email,
         telefone,
@@ -197,9 +206,17 @@ export function UseGerenciarAlunos() {
         idTurma: turmaSelecionada ? Number(turmaSelecionada) : null
       });
 
-      showToastSuccess('Cadastro do aluno atualizado com sucesso!');
+      if (response.data?.historicoTransferencia) {
+        const snapshot: HistoricoTransferenciaSnapshot = response.data.historicoTransferencia;
+        setUltimoHistoricoPdf(snapshot);
+        gerarPdfHistoricoTransferencia(snapshot);
+        setSucesso('Aluno transferido! Histórico anterior zerado e PDF gerado com sucesso.');
+      } else {
+        showToastSuccess('Cadastro do aluno atualizado com sucesso!');
+      }
+
       await atualizarListaAlunos();
-      setIsEditModalOpen(false);
+      fecharModais();
     } catch (error) {
       if (error instanceof AxiosError) {
         setErroModal(error.response?.data?.message || 'Erro ao atualizar.');
@@ -211,12 +228,13 @@ export function UseGerenciarAlunos() {
     }
   }
 
-  // AÇÃO: Alternar Status Ativo/Inativo
+  //Alternar Status Ativo/Inativo
   async function executarAlternarStatusAtivo() {
     if (!alunoSelecionado) return;
     setIsConfirmStatusOpen(false);
     setSalvando(true);
     setErro('');
+    setSucesso('');
 
     try {
       await Api.put(`/usuario/${alunoSelecionado.idUsuario}`, {
@@ -236,7 +254,7 @@ export function UseGerenciarAlunos() {
     }
   }
 
-  // AÇÃO: Deletar Aluno (DELETE /usuario/:id)
+  //Deletar Aluno (DELETE /usuario/:id)
   async function executarDeletarAluno() {
     if (!alunoSelecionado) return;
     setIsConfirmDeleteOpen(false);
@@ -265,8 +283,8 @@ export function UseGerenciarAlunos() {
 
   const alunosFiltrados = alunos.filter(a => {
     const bateBusca = a.nome.toLowerCase().includes(pesquisa.toLowerCase()) ||
-                      a.email.toLowerCase().includes(pesquisa.toLowerCase()) ||
-                      a.idUsuario.toString().includes(pesquisa);
+      a.email.toLowerCase().includes(pesquisa.toLowerCase()) ||
+      a.idUsuario.toString().includes(pesquisa);
     const bateAtivo = ocultarInativos ? a.ativo === true : true;
     return bateBusca && bateAtivo;
   });
@@ -320,6 +338,8 @@ export function UseGerenciarAlunos() {
     executarMatricula,
     executarEditarAluno,
     executarDeletarAluno,
-    executarAlternarStatusAtivo
+    executarAlternarStatusAtivo,
+    ultimoHistoricoPdf,
+    vaiTransferirDeTurma
   };
 }

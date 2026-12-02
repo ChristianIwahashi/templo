@@ -1,6 +1,6 @@
 import 'multer';
 import { Injectable, BadRequestException, InternalServerErrorException } from '@nestjs/common';
-import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client, PutObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
 import { ConfigService } from '@nestjs/config';
 import { extname } from 'path';
 
@@ -56,6 +56,30 @@ export class UploadService {
     } catch (error) {
       console.error('Erro ao enviar arquivo para o Cloudflare R2:', error);
       throw new InternalServerErrorException('Falha no upload para o servidor de armazenamento.');
+    }
+  }
+
+  async deletarDaNuvem(arquivoUrl: string): Promise<void> {
+    if (!arquivoUrl || !this.publicUrl) return;
+
+    const baseUrlLimpa = this.publicUrl.replace(/\/$/, '');
+
+    if (!arquivoUrl.startsWith(baseUrlLimpa)) {
+      return;
+    }
+
+    const chaveArquivo = arquivoUrl.replace(`${baseUrlLimpa}/`, '');
+    if (!chaveArquivo) return;
+
+    try {
+      await this.s3Client.send(
+        new DeleteObjectCommand({
+          Bucket: this.bucketName,
+          Key: chaveArquivo,
+        }),
+      );
+    } catch (error) {
+      console.error(`Aviso: falha ao remover arquivo órfão (${chaveArquivo}) do R2:`, error);
     }
   }
 }

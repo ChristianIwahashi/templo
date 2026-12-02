@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Api } from "../api/api";
 import { AxiosError } from "axios";
+import { gerarPdfHistoricoTransferencia, type HistoricoTransferenciaSnapshot } from "../utils/gerarPdfHistorico";
 
 export interface AlunoNaTurma {
   idUsuario: number;
@@ -57,6 +58,7 @@ export function UseGerenciarTurmas() {
   const [isConfirmEditOpen, setIsConfirmEditOpen] = useState(false);
   const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false);
   const [isConfirmMatricularOpen, setIsConfirmMatricularOpen] = useState(false);
+  const [ultimoHistoricoPdf, setUltimoHistoricoPdf] = useState<HistoricoTransferenciaSnapshot | null>(null);
 
   useEffect(() => {
     async function carregarDados() {
@@ -241,13 +243,24 @@ export function UseGerenciarTurmas() {
     setIsConfirmMatricularOpen(false);
     setSalvando(true);
     setErroModal('');
+    setErro('');
+    setSucesso('');
+    setUltimoHistoricoPdf(null);
 
     try {
-      await Api.post(`/turma/${turmaSelecionada.idTurma}/matricular`, {
+      const response = await Api.post(`/turma/${turmaSelecionada.idTurma}/matricular`, {
         idAluno: Number(idAlunoSelecionado)
       });
 
-      setSucesso('Aluno vinculado à turma com sucesso!');
+      if (response.data?.historicoTransferencia) {
+        const snapshot: HistoricoTransferenciaSnapshot = response.data.historicoTransferencia;
+        setUltimoHistoricoPdf(snapshot);
+        gerarPdfHistoricoTransferencia(snapshot);
+        setSucesso('Aluno transferido! Histórico da turma anterior zerado e PDF gerado com sucesso.');
+      } else {
+        setSucesso('Aluno vinculado à turma com sucesso!');
+      }
+
       await atualizarTurmas();
       setIsMatricularModalOpen(false);
     } catch (error) {
@@ -299,6 +312,10 @@ export function UseGerenciarTurmas() {
     return bateId || bateNomeTurma || bateProfessor || bateAluno;
   });
 
+  const isTransferenciaDeOutraTurma =
+    alunoSelecionadoObj?.idTurmaAtual != null &&
+    alunoSelecionadoObj.idTurmaAtual !== turmaSelecionada?.idTurma;
+
   return {
     turmasFiltradas,
     professores,
@@ -345,6 +362,8 @@ export function UseGerenciarTurmas() {
     executarMatricularAluno,
     executarDeletarTurma,
     nomeTurma,
-    setNomeTurma
+    setNomeTurma,
+    ultimoHistoricoPdf,
+    isTransferenciaDeOutraTurma
   };
 }

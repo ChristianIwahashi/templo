@@ -4,11 +4,14 @@ import { UpdateUsuarioDto } from './dto/update-usuario.dto';
 import { PrismaService } from '../database/prisma.service';
 import * as bcrypt from 'bcrypt';
 import { UpdatePerfilDto } from './dto/update-perfil.dto';
+import { HistoricoTransferenciaSnapshot, TransferenciaAlunoService } from 'src/database/transferencia-aluno.service';
 
 @Injectable()
 export class UsuarioService {
 
-    constructor(private prisma: PrismaService) { }
+    constructor(
+        private prisma: PrismaService,
+        private transferenciaService: TransferenciaAlunoService,) { }
 
     async create(data: CreateUsuarioDto) {
         const emailExist = await this.prisma.usuario.findFirst({
@@ -90,21 +93,44 @@ export class UsuarioService {
             throw new NotFoundException('Usuário não encontrado');
         }
 
-        return await this.prisma.usuario.update({
-            where: { idUsuario },
-            data: {
-                nome: data.nome,
-                email: data.email,
-                telefone: data.telefone,
-                ativo: data.ativo,
+        const { usuarioSemSenha, historicoTransferencia, arquivosOrfaosParaRemover } =
+            await this.prisma.$transaction(async (tx) => {
+                const usuarioAtualizado = await tx.usuario.update({
+                    where: { idUsuario },
+                    data: {
+                        nome: data.nome,
+                        email: data.email,
+                        telefone: data.telefone,
+                        ativo: data.ativo,
+                    },
+                });
 
-                aluno: usuarioExists.papel === 'ALUNO' ? {
-                    update: {
-                        idTurma: data.idTurma ? Number(data.idTurma) : null
-                    }
-                } : undefined
-            },
-        });
+                let historico: HistoricoTransferenciaSnapshot | null = null;
+                let arquivos: string[] = [];
+
+                if (usuarioExists.papel === 'ALUNO' && data.idTurma !== undefined) {
+                    const resultado = await this.transferenciaService.transferirComSnapshot(
+                        tx,
+                        idUsuario,
+                        data.idTurma ?? null,
+                    );
+                    historico = resultado.historicoTransferencia;
+                    arquivos = resultado.arquivosOrfaosParaRemover;
+                }
+
+                const { senha, ...semSenha } = usuarioAtualizado as any;
+                return {
+                    usuarioSemSenha: semSenha,
+                    historicoTransferencia: historico,
+                    arquivosOrfaosParaRemover: arquivos,
+                };
+            });
+        await this.transferenciaService.limparArquivosOrfaosDaNuvem(arquivosOrfaosParaRemover);
+
+        return {
+            ...usuarioSemSenha,
+            historicoTransferencia,
+        };
     }
 
     async delete(idUsuario: number) {
