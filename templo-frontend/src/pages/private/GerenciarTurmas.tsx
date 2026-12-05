@@ -447,7 +447,7 @@ export function GerenciarTurmas() {
         onClose={fecharModais}
         onConfirm={executarDeletarTurma}
         title="Excluir Turma"
-        description={`Atenção: Tem certeza de que deseja encerrar e excluir permanentemente a turma "${turmaSelecionada?.nome || `Turma ${turmaSelecionada?.idTurma}`}"? Todos os diários de presença e avisos associados serão apagados.`}
+        description={`Atenção: Tem certeza de que deseja excluir a turma "${turmaSelecionada?.nome || `Turma ${turmaSelecionada?.idTurma}`}"? Todos os alunos serão desvinculados e as notas, chamadas, materiais e avisos vinculados apenas a esta turma serão apagados permanentemente.`}
         type="danger"
         isLoading={salvando}
       />

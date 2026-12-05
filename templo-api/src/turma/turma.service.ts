@@ -114,12 +114,111 @@ export class TurmaService {
     }
 
     async delete(idTurma: number) {
-        await this.getById(idTurma);
+    const { turmaDeletada, arquivosOrfaosParaRemover } = await this.prisma.$transaction(
+      async (tx) => {
 
-        return await this.prisma.turma.delete({
-            where: { idTurma }
+        const turma = await tx.turma.findUnique({
+          where: { idTurma },
+          include: {
+            alunos: { select: { idUsuario: true } },
+            avisosVinculados: { select: { idAvisoAula: true } },
+            materiaisBaixados: { select: { idMaterial: true } },
+          },
         });
-    }
+
+        if (!turma) {
+          throw new NotFoundException('Turma não encontrada');
+        }
+
+        const idsAlunos = turma.alunos.map((a) => a.idUsuario);
+        const idsAvisos = turma.avisosVinculados.map((av) => av.idAvisoAula);
+        const idsMateriaisTurma = turma.materiaisBaixados.map((m) => m.idMaterial);
+
+        const arquivosOrfaosParaRemover: string[] = [];
+
+        let idsMateriaisExclusivos: number[] = [];
+        if (idsAlunos.length > 0) {
+          const vinculosExclusivos = await tx.alunoMaterialDidatico.findMany({
+            where: { idAluno: { in: idsAlunos } },
+            select: { idMaterial: true },
+          });
+          idsMateriaisExclusivos = vinculosExclusivos.map((v) => v.idMaterial);
+
+          await Promise.all([
+            tx.nota.deleteMany({ where: { idAluno: { in: idsAlunos } } }),
+            tx.frequencia.deleteMany({ where: { idAluno: { in: idsAlunos } } }),
+            tx.alunoMaterialDidatico.deleteMany({ where: { idAluno: { in: idsAlunos } } }),
+          ]);
+        }
+
+        const idsMateriaisCandidatos = Array.from(
+          new Set([...idsMateriaisTurma, ...idsMateriaisExclusivos]),
+        );
+
+        const turmaDeletada = await tx.turma.delete({
+          where: { idTurma },
+        });
+
+        if (idsAvisos.length > 0) {
+          const avisosOrfaos = await tx.avisoAula.findMany({
+            where: {
+              idAvisoAula: { in: idsAvisos },
+              turmasVinculadas: { none: {} },
+            },
+            select: { idAvisoAula: true, imagemUrl: true },
+          });
+
+          if (avisosOrfaos.length > 0) {
+            await tx.avisoAula.deleteMany({
+              where: {
+                idAvisoAula: { in: avisosOrfaos.map((a) => a.idAvisoAula) },
+              },
+            });
+
+            for (const aviso of avisosOrfaos) {
+              if (aviso.imagemUrl) {
+                arquivosOrfaosParaRemover.push(aviso.imagemUrl);
+              }
+            }
+          }
+        }
+
+        if (idsMateriaisCandidatos.length > 0) {
+          const materiaisOrfaos = await tx.materialDidatico.findMany({
+            where: {
+              idMaterial: { in: idsMateriaisCandidatos },
+              turmasVinculadas: { none: {} },
+              alunosVinculados: { none: {} },
+            },
+            select: { idMaterial: true, arquivoUrl: true },
+          });
+
+          if (materiaisOrfaos.length > 0) {
+            await tx.materialDidatico.deleteMany({
+              where: {
+                idMaterial: { in: materiaisOrfaos.map((m) => m.idMaterial) },
+              },
+            });
+
+            for (const mat of materiaisOrfaos) {
+              if (mat.arquivoUrl) {
+                arquivosOrfaosParaRemover.push(mat.arquivoUrl);
+              }
+            }
+          }
+        }
+
+        return { turmaDeletada, arquivosOrfaosParaRemover };
+      },
+    );
+
+    // 6. Só remove as imagens/PDFs do Cloudflare R2 DEPOIS que o MySQL confirmou o commit
+    await this.transferenciaService.limparArquivosOrfaosDaNuvem(
+      arquivosOrfaosParaRemover,
+    );
+
+    return turmaDeletada;
+  }
 
     async matricularAluno(idTurma: number, idAluno: number) {
         await this.getById(idTurma);
